@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multiplayer Snake - Local Host</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- Socket.IO Client -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    
+    <!-- DÜZELTİLDİ: Flask Static yolu kullanıldı: /static/style.css -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="w-full flex items-center justify-center p-0 md:p-4">
+
+    <!-- Mikrofon SVG Tanımı (Gizli) -->
+    <svg width="0" height="0" class="absolute">
+        <defs>
+            <symbol id="icon-mic" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm-1 3a4 4 0 00-4 4v1a1 1 0 001 1h10a1 1 0 001-1v-1a4 4 0 00-4-4V7zM12 11a1 1 0 011-1 4 4 0 014 4v1a1 1 0 01-1 1h-2a1 1 0 01-1-1v-4zM8 11a1 1 0 00-1-1 4 4 0 00-4 4v1a1 1 0 001 1h2a1 1 0 001-1v-4z" clip-rule="evenodd" />
+                <path d="M10 18a5 5 0 005-5h-1a4 4 0 01-8 0H5a5 5 0 005 5z" />
+            </symbol>
+        </defs>
+    </svg>
+
+    <!-- GİRİŞ/KAYIT MODALI -->
+    <div id="auth-modal" class="modal absolute inset-0 z-50 hidden items-center justify-center">
+        <div class="bg-gray-800 p-8 rounded-lg shadow-xl w-full max-w-sm">
+            
+            <p id="auth-error-message" class="text-red-400 text-sm mb-4 text-center hidden"></p>
+
+            <div id="login-form">
+                <h2 class="text-3xl font-extrabold text-center mb-6 text-green-400">Giriş Yap</h2>
+                <input id="login-username-input" type="text" placeholder="Kullanıcı Adı" 
+                       class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500 mb-4">
+                <input id="login-password-input" type="password" placeholder="Şifre" 
+                       class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500 mb-4">
+                <button id="login-button" 
+                        class="main-button bg-green-600 hover:bg-green-500 w-full">
+                    Giriş Yap
+                </button>
+                <p class="text-sm text-gray-400 mt-4 text-center">
+                    Hesabın yok mu? 
+                    <button id="toggle-to-register" class="text-blue-400 hover:text-blue-300 hover:underline">Kayıt Ol</button>
+                </p>
+            </div>
+
+            <div id="register-form" class="hidden">
+                <h2 class="text-3xl font-extrabold text-center mb-6 text-blue-400">Kayıt Ol</h2>
+                <input id="register-username-input" type="text" placeholder="Kullanıcı Adı" 
+                       class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4">
+                <input id="register-password-input" type="password" placeholder="Şifre" 
+                       class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4">
+                <button id="register-button" 
+                        class="main-button bg-blue-600 hover:bg-blue-500 w-full">
+                    Kayıt Ol
+                </button>
+                <p class="text-sm text-gray-400 mt-4 text-center">
+                    Zaten hesabın var mı? 
+                    <button id="toggle-to-login" class="text-green-400 hover:text-green-300 hover:underline">Giriş Yap</button>
+                </p>
+            </div>
+
+        </div>
+    </div>
+    
+    <!-- MAĞAZA MODALI -->
+    <div id="shop-modal" class="modal absolute inset-0 z-40 hidden items-center justify-center">
+        <div class="bg-gray-800 p-6 rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4 flex-shrink-0">
+                <h2 class="text-2xl font-bold text-purple-400">Mağaza ve Envanter</h2>
+                <div class="text-xl font-bold text-yellow-400 flex items-center">
+                    <i class="fas fa-coins mr-2"></i> <span id="shop-coin-display" class="ml-1">0</span> Coin
+                </div>
+            </div>
+            
+            <p id="purchase-message" class="text-center mb-3 p-2 rounded-lg text-sm hidden"></p>
+            
+            <div class="overflow-y-auto flex-grow min-h-0">
+                <!-- MAĞAZA İÇERİĞİ -->
+                <h3 class="text-xl font-semibold mb-3 border-b border-gray-700 pb-1">Satın Alınabilir Deriler</h3>
+                <div id="shop-items-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Mağaza öğeleri buraya JS ile yüklenecek -->
+                </div>
+
+                <!-- ENVANTER İÇERİĞİ -->
+                <h3 class="text-xl font-semibold mt-6 mb-3 border-b border-gray-700 pb-1">Envanterim</h3>
+                <div id="inventory-items-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Envanter öğeleri buraya JS ile yüklenecek -->
+                </div>
+            </div>
+            
+            <div class="flex-shrink-0 pt-4">
+                <button id="close-shop-button" 
+                        class="main-button bg-red-600 hover:bg-red-500 w-full">
+                    Kapat
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- PROFİL MODALI -->
+    <div id="profile-modal" class="modal absolute inset-0 z-40 hidden items-center justify-center">
+        <div class="bg-gray-800 p-6 rounded-lg shadow-xl w-full max-w-lg">
+            <h2 class="text-2xl font-bold mb-4 text-blue-400">Profil Ayarları</h2>
+
+            <div id="profile-details" class="flex items-center space-x-4 mb-6 p-4 bg-gray-700 rounded-lg">
+                <img id="profile-img-display" src="" alt="Profil Resmi" class="w-16 h-16 rounded-full border-2 border-white">
+                <div>
+                    <p class="text-lg font-semibold text-white"><i class="fas fa-user-circle mr-2"></i> Kullanıcı Adı: <span id="profile-username"></span></p>
+                    <p class="text-sm text-yellow-400"><i class="fas fa-coins mr-2"></i> Coin: <span id="profile-coin-display"></span></p>
+                </div>
+            </div>
+
+            <p id="profile-update-message" class="text-center mb-3 p-2 rounded-lg text-sm hidden"></p>
+
+            <div class="space-y-4">
+                <!-- Şifre Güncelleme -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Yeni Şifre (Boş bırakırsanız değişmez)</label>
+                    <input id="new-password-input" type="password" placeholder="Yeni şifrenizi girin..."
+                        class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <!-- Profil Resmi URL Güncelleme -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Profil Resmi URL'si (Boş bırakırsanız varsayılan kalır)</label>
+                    <input id="new-img-url-input" type="text" placeholder="Yeni resim URL'sini girin..."
+                        class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <button id="save-profile-button" 
+                        class="main-button bg-blue-600 hover:bg-blue-500 w-full mt-4">
+                    Ayarları Kaydet
+                </button>
+                <button id="close-profile-button" 
+                        class="main-button bg-gray-600 hover:bg-gray-500 w-full">
+                    Kapat
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ANA OYUN KAPSAYICISI (HEADER, OYUN, YAN PANELS) -->
+    <div id="main-wrapper" class="hidden">
+        
+        <!-- HEADER/ÜST BAR -->
+        <header id="top-bar" class="flex justify-between items-center p-4 bg-[#161b22] border-b border-[#30363d] shadow-lg flex-shrink-0">
+            <h1 class="text-2xl font-extrabold text-[#1abc9c] tracking-wider">SNAKE ARENA</h1>
+            
+            <div id="user-info-controls" class="flex items-center space-x-4">
+                
+                <!-- COIN GÖSTERGESİ -->
+                <div id="header-coin-display" class="flex items-center bg-gray-700 rounded-full px-4 py-1 text-yellow-400 font-bold text-lg hidden">
+                    <i class="fas fa-coins mr-2"></i>
+                    <span id="player-coin-text">0</span>
+                </div>
+
+                <!-- MAĞAZA BUTONU -->
+                <button id="open-shop-button" 
+                        class="main-button bg-purple-600 hover:bg-purple-500 text-white hidden flex items-center">
+                    <i class="fas fa-store mr-2"></i> Mağaza
+                </button>
+                
+                <!-- PROFİL BUTONU -->
+                <button id="open-profile-button"
+                        class="hidden flex items-center space-x-2 bg-blue-600 hover:bg-blue-500 main-button">
+                    <img id="header-profile-img" src="" alt="P" class="w-6 h-6 rounded-full border border-white">
+                    <span id="header-username-text" class="font-semibold"></span>
+                </button>
+            </div>
+        </header>
+
+        <!-- OYUN ALANI VE YAN PANELLER -->
+        <div id="game-content-area" class="flex-grow flex flex-col md:flex-row gap-4 p-4 overflow-y-auto">
+            
+            <!-- 1. SOL SÜTUN (Lobi, Lider Tablosu, Gemini) -->
+            <div id="left-sidebar" class="w-full md:w-80 flex-shrink-0 flex flex-col gap-4">
+                
+                <!-- OYUN KONTROLLERİ -->
+                <div class="bg-gray-800 p-4 rounded-lg shadow-md">
+                    <h2 class="text-xl font-bold mb-3 text-white">Oyun Kontrolü</h2>
+                    <div id="join-controls">
+                        <p id="crash-message" class="text-yellow-400 text-sm mb-2 hidden"></p>
+                        <p class="text-sm text-gray-400 mb-2">İzleyicisiniz. Oyuna katılmak için butona basın.</p>
+                        <button id="join-game-button" 
+                                class="main-button bg-green-600 hover:bg-green-500 w-full">
+                            Oyuna Katıl
+                        </button>
+                    </div>
+                    <div id="leave-controls" class="hidden">
+                        <p class="text-sm text-white mb-2 font-semibold">Oynuyorsunuz: <span id="playing-as-text" class="font-bold"></span></p>
+                        
+                        <button id="leave-game-button" 
+                                class="main-button bg-red-600 hover:bg-red-700 w-full">
+                            İzlemeye Geç (Oyundan Çık)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Lobi Listesi -->
+                <div class="bg-gray-800 p-4 rounded-lg shadow-md">
+                    <h2 class="text-xl font-bold mb-3 text-blue-400">Aktif Oyuncular</h2>
+                    <div id="lobby-list" class="panel-list p-2">
+                        <!-- Lobi üyeleri buraya eklenecek -->
+                    </div>
+                </div>
+
+                <!-- Lider Tablosu -->
+                <div class="bg-gray-800 p-4 rounded-lg shadow-md">
+                    <h2 class="text-xl font-bold mb-3 text-yellow-500">Lider Tablosu</h2>
+                    <div id="leaderboard" class="panel-list p-2">
+                        <!-- Oyuncular buraya dinamik olarak eklenecek -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. ORTA SÜTUN (Oyun Alanı) -->
+            <div id="center-content" class="flex-grow flex flex-col items-center justify-center min-w-0">
+                <!-- Spiker Paneli (Oyun Alanının Üstünde) -->
+                <div id="gemini-commentary-panel" class="w-full max-w-[700px] p-3 mb-4 rounded-lg text-center hidden">
+                    <p class="font-bold text-sm mb-1"><i class="fas fa-microphone mr-1"></i> Gemini Sunucusu</p>
+                    <p id="gemini-comment-text" class="text-base italic"></p>
+                    <p id="gemini-comment-time" class="text-xs mt-1 opacity-75"></p>
+                </div>
+                
+                <canvas id="game-canvas"></canvas>
+                
+                <!-- MOBİL KONTROL TUŞLARI (Canvas'ın altında) -->
+                <div id="mobile-controls" class="md:hidden grid grid-cols-3 gap-3 w-52 mt-4 flex-shrink-0" style="touch-action: manipulation;">
+                    <div></div> 
+                    <button id="mobile-up" class="mobile-btn col-span-1">▲</button>
+                    <div></div>
+                    <button id="mobile-left" class="mobile-btn col-span-1">◀</button>
+                    <div class="w-16 h-16"></div> 
+                    <button id="mobile-right" class="mobile-btn col-span-1">▶</button>
+                    <div></div>
+                    <button id="mobile-down" class="mobile-btn col-span-1">▼</button>
+                    <div></div>
+                </div>
+            </div>
+
+            <!-- 3. SAĞ SÜTUN (Sohbet) -->
+            <div id="right-sidebar" class="w-full md:w-80 flex-shrink-0 flex flex-col gap-4 h-96 md:h-full flex-grow-0">
+                <!-- Sesli Sohbet Kontrolü -->
+                <div class="bg-gray-800 p-4 rounded-lg shadow-md flex-shrink-0">
+                    <h2 class="text-xl font-bold mb-3 text-red-400">Sesli Sohbet</h2>
+                    <button id="toggle-audio-button" 
+                            class="main-button bg-blue-600 hover:bg-blue-700 text-xs w-full">
+                        Sesli Sohbete Katıl
+                    </button>
+                </div>
+
+                <!-- Sohbet Alanı -->
+                <div class="bg-gray-800 p-4 rounded-lg shadow-md flex flex-col flex-grow min-h-0">
+                    <h2 class="text-xl font-bold mb-3 text-green-400 flex-shrink-0">Sohbet</h2>
+                    
+                    <div id="chat-messages" class="p-2 mb-3 flex-grow overflow-y-auto">
+                        <!-- Mesajlar buraya eklenecek -->
+                    </div>
+                    
+                    <!-- Mesaj gönderme alanı -->
+                    <div class="flex gap-2 flex-shrink-0">
+                        <input id="chat-input" type="text" placeholder="Mesajınızı yazın..." 
+                               class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500 flex-grow">
+                        
+                        <button id="chat-send" 
+                                class="main-button bg-green-600 hover:bg-green-500 px-4 py-2">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+    
+    <!-- Gelen sesleri oynatmak için gizli konteyner -->
+    <div id="remote-audio-container" class="hidden"></div>
+
+    <!-- DÜZELTİLDİ: Flask Static yolu kullanıldı: /static/script.js -->
+    <script src="/static/script.js"></script>
+
+</body>
+</html>
